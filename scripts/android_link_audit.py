@@ -24,8 +24,8 @@ def block(name):
     match = re.search(r"set\(" + re.escape(name) + r"\s+(.*?)\n\)", cmake, re.S)
     if not match:
         raise SystemExit(f"FAIL: CMake list {name} not found")
-    return [x for x in re.findall(r"[^\s]+", match.group(1))
-            if not x.startswith("#") and x != "${ASSETS_BUNDLE}"]
+    tokens = [x.strip('"') for x in re.findall(r"[^\s]+", match.group(1))]
+    return [x for x in tokens if not x.startswith("#") and x != "${ASSETS_BUNDLE}"]
 
 sources = block("SOURCES")
 headers = block("HEADERS")
