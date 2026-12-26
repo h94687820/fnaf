@@ -66,9 +66,11 @@ bool Settings::SaveToFile(const std::string& filepath) const {
 
 void Settings::Apply() {
     SetMasterVolume(masterVolume);
+#if !defined(__ANDROID__)
     if (fullscreen != IsWindowFullscreen()) {
         ToggleFullscreen();
     }
+#endif
 }
 
 } // namespace FNAF
