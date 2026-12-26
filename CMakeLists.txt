@@ -98,7 +98,11 @@ set(HEADERS
 if(ANDROID)
     # NativeActivity loads libmain.so; raylib's Android backend calls our main().
     add_library(main SHARED ${SOURCES} ${HEADERS})
-    target_include_directories(main PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
+    target_include_directories(main PRIVATE
+        src
+        "${CMAKE_CURRENT_BINARY_DIR}"
+        "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue"
+    )
     target_link_libraries(main PRIVATE raylib log android EGL GLESv2 OpenSLES dl)
     target_link_options(main PRIVATE "-u" "ANativeActivity_onCreate")
     set_target_properties(main PROPERTIES
