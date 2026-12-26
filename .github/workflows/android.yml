@@ -1,0 +1,209 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main, android-port]
+  pull_request:
+    branches: [main, android-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_API: "36"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  ANDROID_NDK_VERSION: "30.0.16248370"
+  ANDROID_CMAKE_VERSION: "3.31.6"
+  GRADLE_VERSION: "8.11.1"
+
+jobs:
+  preflight:
+    name: Source and asset preflight
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout required build inputs only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            .gitignore
+            CMakeLists.txt
+            assets/
+            config/
+            scripts/
+            src/
+            tests/
+            thirdparty/raylib/
+            app/
+            build.gradle
+            settings.gradle
+            gradle.properties
+          sparse-checkout-cone-mode: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install pinned asset tool
+        run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
+
+      - name: Validate source, configuration and assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f CMakeLists.txt
+          test -f src/EmbeddedAssets.S
+          test -f thirdparty/raylib/CMakeLists.txt
+          test -f assets/images/office/office_main.png
+          test -f config/settings.json
+          test -f config/nights.json
+          python - <<'PY'
+          import json, pathlib, xml.etree.ElementTree as ET
+          for path in ("config/settings.json", "config/nights.json"):
+              json.loads(pathlib.Path(path).read_text())
+          ET.parse("app/src/main/AndroidManifest.xml")
+          required = [
+              "src/main.cpp", "src/Game.cpp", "src/Office.cpp", "src/Cameras.cpp",
+              "src/UI.cpp", "src/Audio.cpp", "src/BundleManager.cpp",
+              "scripts/pack_assets.py", "thirdparty/raylib/src/platforms/rcore_android.c"
+          ]
+          missing = [p for p in required if not pathlib.Path(p).is_file()]
+          if missing:
+              raise SystemExit("Missing required source files: " + ", ".join(missing))
+          cmake = pathlib.Path("CMakeLists.txt").read_text()
+          for marker in ('if(ANDROID)', 'GRAPHICS_API_OPENGL_ES2', 'add_library(main SHARED'):
+              if marker not in cmake:
+                  raise SystemExit("Android CMake configuration missing: " + marker)
+          print("Preflight source/configuration checks passed.")
+          PY
+
+      - name: Build and validate the exact asset bundle
+        run: |
+          set -euo pipefail
+          mkdir -p preflight
+          python scripts/pack_assets.py preflight/assets.bundle assets config
+          python - <<'PY'
+          import pathlib, struct
+          p = pathlib.Path("preflight/assets.bundle")
+          b = p.read_bytes()
+          if len(b) < 12 or b[:4] != b"FNAF":
+              raise SystemExit("Invalid asset bundle header")
+          count = struct.unpack_from("<I", b, 8)[0]
+          if count <= 0:
+              raise SystemExit("Asset bundle is empty")
+          print(f"Asset bundle valid: {count} entries, {len(b)} bytes")
+          PY
+
+  host-tests:
+    name: Desktop regression tests
+    runs-on: ubuntu-24.04
+    needs: preflight
+    steps:
+      - name: Checkout required build inputs only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            .gitignore
+            CMakeLists.txt
+            assets/
+            config/
+            scripts/
+            src/
+            tests/
+            thirdparty/raylib/
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
+
+      - name: Configure desktop regression build
+        run: cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DPLATFORM=Desktop -DGRAPHICS=GRAPHICS_API_OPENGL_33
+
+      - name: Compile gameplay tests
+        run: cmake --build build-host --target test_gameplay --parallel 2
+
+      - name: Run gameplay tests
+        run: ./build-host/test_gameplay
+
+  android-apk:
+    name: Android ARM64 APK
+    runs-on: ubuntu-24.04
+    needs: [preflight, host-tests]
+    steps:
+      - name: Checkout required build inputs only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            .gitignore
+            CMakeLists.txt
+            assets/
+            config/
+            scripts/
+            src/
+            thirdparty/raylib/
+            app/
+            build.gradle
+            settings.gradle
+            gradle.properties
+          sparse-checkout-cone-mode: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android toolchain
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-${ANDROID_API}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "cmake;${ANDROID_CMAKE_VERSION}"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Install pinned asset tool
+        run: python3 -m pip install --disable-pip-version-check "Pillow==11.3.0"
+
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace --warning-mode all :app:assembleDebug
+
+      - name: Verify APK structure, ABI and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK" | tee apk-badging.txt
+          grep -q "package: name='com.h94687820.fnaf'" apk-badging.txt
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmain.so'
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          echo "APK verification passed."
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fnaf-android-arm64-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
