@@ -117,30 +117,74 @@ void Office::HandleInput(Vector2 mousePos, bool monitorUp, bool powerDepleted, b
         return;
     }
 
-    float edgeZone = 220.0f;
-    if (mousePos.x < edgeZone || IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
-        m_targetCameraX = 0.0f;
-    } else if (mousePos.x > SCREEN_WIDTH - edgeZone || IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) {
-        m_targetCameraX = m_maxPan;
+    Vector2 worldMouse = { mousePos.x + m_cameraX, mousePos.y };
+    bool touchPanning = false;
+
+    // Raylib maps Android's first touch point to the left mouse button. Keep taps
+    // for doors/lights, and reserve a deliberate horizontal swipe for office panning.
+    if (GetTouchPointCount() > 0) {
+        Vector2 touch = GetTouchPosition(0);
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            m_touchPanTracking = true;
+            m_touchPanActive = false;
+            m_touchPanStart = touch;
+            m_touchPanLast = touch;
+        }
+
+        if (m_touchPanTracking && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            float totalDx = touch.x - m_touchPanStart.x;
+            float totalDy = touch.y - m_touchPanStart.y;
+            if (!m_touchPanActive && std::fabs(totalDx) >= 24.0f && std::fabs(totalDy) <= 90.0f) {
+                Vector2 startWorld = { m_touchPanStart.x + m_cameraX, m_touchPanStart.y };
+                bool startedOnControl =
+                    CheckCollisionPointRec(startWorld, m_leftDoorButton) ||
+                    CheckCollisionPointRec(startWorld, m_leftLightButton) ||
+                    CheckCollisionPointRec(startWorld, m_rightDoorButton) ||
+                    CheckCollisionPointRec(startWorld, m_rightLightButton);
+                if (!startedOnControl) m_touchPanActive = true;
+            }
+
+            if (m_touchPanActive) {
+                float deltaX = touch.x - m_touchPanLast.x;
+                m_targetCameraX = std::clamp(m_targetCameraX - deltaX, 0.0f, m_maxPan);
+                touchPanning = true;
+            }
+        }
+
+        m_touchPanLast = touch;
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            m_touchPanTracking = false;
+            m_touchPanActive = false;
+        }
+
+        // A tap must not move the camera just because it happened near a screen edge.
+        if (!m_touchPanActive) m_targetCameraX = m_cameraX;
     } else {
-        float factor = (mousePos.x - edgeZone) / (SCREEN_WIDTH - 2.0f * edgeZone);
-        m_targetCameraX = std::clamp(factor * m_maxPan, 0.0f, m_maxPan);
+        m_touchPanTracking = false;
+        m_touchPanActive = false;
+        float edgeZone = 220.0f;
+        if (mousePos.x < edgeZone || IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
+            m_targetCameraX = 0.0f;
+        } else if (mousePos.x > SCREEN_WIDTH - edgeZone || IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) {
+            m_targetCameraX = m_maxPan;
+        } else {
+            float factor = (mousePos.x - edgeZone) / (SCREEN_WIDTH - 2.0f * edgeZone);
+            m_targetCameraX = std::clamp(factor * m_maxPan, 0.0f, m_maxPan);
+        }
     }
 
-    Vector2 worldMouse = { mousePos.x + m_cameraX, mousePos.y };
-
-    if (IsKeyPressed(KEY_Q) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_leftDoorButton))) {
+    if (IsKeyPressed(KEY_Q) || (!touchPanning && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_leftDoorButton))) {
         SetLeftDoor(!m_leftDoorClosed, audio);
     }
 
-    bool leftLightDesired = (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_leftLightButton)) || IsKeyDown(KEY_Z);
+    bool leftLightDesired = (!touchPanning && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_leftLightButton)) || IsKeyDown(KEY_Z);
     SetLeftLight(leftLightDesired, rabbitAtDoor, audio);
 
-    if (IsKeyPressed(KEY_E) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_rightDoorButton))) {
+    if (IsKeyPressed(KEY_E) || (!touchPanning && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_rightDoorButton))) {
         SetRightDoor(!m_rightDoorClosed, audio);
     }
 
-    bool rightLightDesired = (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_rightLightButton)) || IsKeyDown(KEY_C);
+    bool rightLightDesired = (!touchPanning && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_rightLightButton)) || IsKeyDown(KEY_C);
     SetRightLight(rightLightDesired, chickenAtDoor, audio);
 }
 
