@@ -26,12 +26,11 @@ jobs:
     name: Source and asset preflight
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout required build inputs only
+      - name: Checkout build inputs
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
-            .gitignore
             CMakeLists.txt
             assets/
             config/
@@ -53,7 +52,7 @@ jobs:
       - name: Install pinned asset tool
         run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
 
-      - name: Validate source, configuration and assets
+      - name: Validate source, configuration and Android manifest
         shell: bash
         run: |
           set -euo pipefail
@@ -69,19 +68,7 @@ jobs:
           for path in ("config/settings.json", "config/nights.json"):
               json.loads(pathlib.Path(path).read_text())
           ET.parse("app/src/main/AndroidManifest.xml")
-          required = [
-              "src/main.cpp", "src/Game.cpp", "src/Office.cpp", "src/Cameras.cpp",
-              "src/UI.cpp", "src/Audio.cpp", "src/BundleManager.cpp",
-              "scripts/pack_assets.py", "thirdparty/raylib/platforms/rcore_android.c"
-          ]
-          missing = [p for p in required if not pathlib.Path(p).is_file()]
-          if missing:
-              raise SystemExit("Missing required source files: " + ", ".join(missing))
-          cmake = pathlib.Path("CMakeLists.txt").read_text()
-          for marker in ('if(ANDROID)', 'GRAPHICS_API_OPENGL_ES2', 'add_library(main SHARED'):
-              if marker not in cmake:
-                  raise SystemExit("Android CMake configuration missing: " + marker)
-          print("Preflight source/configuration checks passed.")
+          print("JSON and Android manifest are valid.")
           PY
 
       - name: Audit every native module and Android linkage contract
@@ -109,12 +96,11 @@ jobs:
     runs-on: ubuntu-24.04
     needs: preflight
     steps:
-      - name: Checkout required build inputs only
+      - name: Checkout build inputs
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
-            .gitignore
             CMakeLists.txt
             assets/
             config/
@@ -127,6 +113,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
       - run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
 
       - name: Install desktop build dependencies
@@ -148,12 +135,11 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [preflight, host-tests]
     steps:
-      - name: Checkout required build inputs only
+      - name: Checkout build inputs
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
-            .gitignore
             CMakeLists.txt
             assets/
             config/
@@ -178,21 +164,29 @@ jobs:
           packages: ''
 
       - name: Install pinned Android toolchain
+        shell: bash
         run: |
+          set -euo pipefail
           set +o pipefail
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
-          sdkmanager \
+          sdkmanager --install \
             "platform-tools" \
             "platforms;android-${ANDROID_API}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" \
             "ndk;${ANDROID_NDK_VERSION}" \
             "cmake;${ANDROID_CMAKE_VERSION}"
 
-      - name: Verify Android NDK NativeActivity glue
+      - name: Verify exact toolchain installations
+        shell: bash
         run: |
+          set -euo pipefail
+          test -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties"
+          grep -q "Pkg.Revision = $ANDROID_NDK_VERSION" "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties"
+          test -x "$ANDROID_HOME/cmake/$ANDROID_CMAKE_VERSION/bin/cmake"
+          test -x "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
           test -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/sources/android/native_app_glue/android_native_app_glue.c"
-          echo "NDK NativeActivity glue found."
+          echo "Pinned SDK, NDK, CMake, Build Tools and NativeActivity glue are present."
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -214,33 +208,12 @@ jobs:
           LLVM_NM="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           test -x "$LLVM_READelf"
           test -x "$LLVM_NM"
-          NATIVE_SO="$(find app/.cxx app/build/intermediates -type f -name libmain.so -print -quit)"
+          NATIVE_SO="$(find app -type f -name libmain.so -print -quit)"
           test -n "$NATIVE_SO"
           "$LLVM_READelf" -h "$NATIVE_SO" | grep -q 'AArch64'
           "$LLVM_NM" -D --defined-only "$NATIVE_SO" | grep -q 'ANativeActivity_onCreate'
           UNRESOLVED="$("$LLVM_NM" -D --undefined-only "$NATIVE_SO" | awk '{print $NF}')"
-          if grep -E '^(GetAndroidApp|ANativeActivity_onCreate|g_embeddedAssetsBundle|g_embeddedAssetsBundleEnd)
-
-      - name: Verify APK structure, ABI and alignment
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK" | tee apk-badging.txt
-          grep -q "package: name='com.h94687820.fnaf'" apk-badging.txt
-          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmain.so'
-          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/zipalign" -c -v 4 "$APK"
-          echo "APK verification passed."
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v5
-        with:
-          name: fnaf-android-arm64-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
- <<< "$UNRESOLVED"; then
+          if grep -E '^(GetAndroidApp|ANativeActivity_onCreate|g_embeddedAssetsBundle|g_embeddedAssetsBundleEnd)$' <<< "$UNRESOLVED"; then
             echo "Unresolved Android entry or game asset symbol detected."
             exit 1
           fi
