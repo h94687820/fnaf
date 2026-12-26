@@ -8,6 +8,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <raylib.h>
+#if defined(__ANDROID__)
+#include <android_native_app_glue.h>
+extern "C" struct android_app *GetAndroidApp(void);
+#endif
 
 extern "C" {
     extern const uint8_t g_embeddedAssetsBundle[];
@@ -24,12 +28,17 @@ void LogDebug(const std::string& msg) {
     std::cout << "[FNAF] " << msg << std::endl;
 
     if (g_initialExeDir.empty()) {
-        const char* dir = GetApplicationDirectory();
-        if (dir && *dir) {
-            g_initialExeDir = dir;
+#if defined(__ANDROID__)
+        struct android_app* app = GetAndroidApp();
+        if (app && app->activity && app->activity->internalDataPath) {
+            g_initialExeDir = app->activity->internalDataPath;
         } else {
             g_initialExeDir = ".";
         }
+#else
+        const char* dir = GetApplicationDirectory();
+        g_initialExeDir = (dir && *dir) ? dir : ".";
+#endif
     }
 
     auto writeToFile = [](const fs::path& filepath, const std::string& text) {
@@ -52,7 +61,7 @@ void LogDebug(const std::string& msg) {
     if (localApp && *localApp) {
         writeToFile(fs::path(localApp) / "fnaf_log.txt", msg);
     }
-#else
+#elif !defined(__ANDROID__)
     writeToFile("/tmp/fnaf_log.txt", msg);
 #endif
 }
@@ -65,7 +74,13 @@ static bool HasValidAssets(const fs::path& baseDir) {
 }
 
 static fs::path GetCacheDirectory() {
-#if defined(_WIN32)
+#if defined(__ANDROID__)
+    struct android_app* app = GetAndroidApp();
+    if (app && app->activity && app->activity->internalDataPath) {
+        return fs::path(app->activity->internalDataPath) / "fnaf_game";
+    }
+    return fs::path(".") / "fnaf_game";
+#elif defined(_WIN32)
     const char* localApp = std::getenv("LOCALAPPDATA");
     if (localApp && *localApp) {
         return fs::path(localApp) / "FNAF_Game";
