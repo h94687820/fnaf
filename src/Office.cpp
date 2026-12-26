@@ -119,11 +119,14 @@ void Office::HandleInput(Vector2 mousePos, bool monitorUp, bool powerDepleted, b
 
     Vector2 worldMouse = { mousePos.x + m_cameraX, mousePos.y };
     bool touchPanning = false;
+    bool wasTouchPanning = m_touchPanActive;
 
     // Raylib maps Android's first touch point to the left mouse button. Keep taps
     // for doors/lights, and reserve a deliberate horizontal swipe for office panning.
     if (GetTouchPointCount() > 0) {
-        Vector2 touch = GetTouchPosition(0);
+        // mousePos is already converted from physical screen pixels into the
+        // game's 1280x720 virtual viewport, including letterbox offsets.
+        Vector2 touch = mousePos;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             m_touchPanTracking = true;
             m_touchPanActive = false;
@@ -158,7 +161,7 @@ void Office::HandleInput(Vector2 mousePos, bool monitorUp, bool powerDepleted, b
         }
 
         // A tap must not move the camera just because it happened near a screen edge.
-        if (!m_touchPanActive) m_targetCameraX = m_cameraX;
+        if (!m_touchPanActive && !wasTouchPanning) m_targetCameraX = m_cameraX;
     } else {
         m_touchPanTracking = false;
         m_touchPanActive = false;
