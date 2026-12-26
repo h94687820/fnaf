@@ -105,7 +105,7 @@ if(ANDROID)
         "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue"
     )
     target_link_libraries(main PRIVATE raylib log android EGL GLESv2 OpenSLES dl)
-    target_link_options(main PRIVATE "-u" "ANativeActivity_onCreate")
+    target_link_options(main PRIVATE "-u" "ANativeActivity_onCreate" "-Wl,--no-undefined")
     set_target_properties(main PROPERTIES
         OUTPUT_NAME "main"
         CXX_VISIBILITY_PRESET default
