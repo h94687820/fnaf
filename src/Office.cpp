@@ -162,6 +162,7 @@ void Office::HandleInput(Vector2 mousePos, bool monitorUp, bool powerDepleted, b
     } else {
         m_touchPanTracking = false;
         m_touchPanActive = false;
+#if !defined(__ANDROID__)
         float edgeZone = 220.0f;
         if (mousePos.x < edgeZone || IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
             m_targetCameraX = 0.0f;
@@ -171,6 +172,7 @@ void Office::HandleInput(Vector2 mousePos, bool monitorUp, bool powerDepleted, b
             float factor = (mousePos.x - edgeZone) / (SCREEN_WIDTH - 2.0f * edgeZone);
             m_targetCameraX = std::clamp(factor * m_maxPan, 0.0f, m_maxPan);
         }
+#endif
     }
 
     if (IsKeyPressed(KEY_Q) || (!touchPanning && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(worldMouse, m_leftDoorButton))) {
