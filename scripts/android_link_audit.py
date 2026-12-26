@@ -21,11 +21,11 @@ gradle = read("app/build.gradle")
 embedded = read("src/EmbeddedAssets.S")
 
 def block(name):
-    match = re.search(r"set\\(" + re.escape(name) + r"\\s+(.*?)\\n\\)", cmake, re.S)
+    match = re.search(r"set\(" + re.escape(name) + r"\s+(.*?)\n\)", cmake, re.S)
     if not match:
         raise SystemExit(f"FAIL: CMake list {name} not found")
-    return [x for x in re.findall(r"[^\\s]+", match.group(1))
-            if not x.startswith("#") and x != "\\${ASSETS_BUNDLE}"]
+    return [x for x in re.findall(r"[^\s]+", match.group(1))
+            if not x.startswith("#") and x != "${ASSETS_BUNDLE}"]
 
 sources = block("SOURCES")
 headers = block("HEADERS")
@@ -48,7 +48,7 @@ for rel in sorted(checked):
     if not rel.endswith((".cpp", ".h", ".c", ".S")):
         continue
     content = read(rel)
-    for inc in re.findall(r'^\\s*#\\s*include\\s+"([^"]+)"', content, re.M):
+    for inc in re.findall(r'^\s*#\s*include\s+"([^"]+)"', content, re.M):
         candidates = [(ROOT / rel).parent / inc, ROOT / inc]
         if not any(p.is_file() for p in candidates):
             raise SystemExit(f"FAIL: unresolved quoted include {inc!r} in {rel}")
