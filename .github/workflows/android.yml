@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout required build inputs only
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
@@ -46,10 +46,9 @@ jobs:
           sparse-checkout-cone-mode: true
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-          cache: pip
 
       - name: Install pinned asset tool
         run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
@@ -107,7 +106,7 @@ jobs:
     needs: preflight
     steps:
       - name: Checkout required build inputs only
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
@@ -121,7 +120,7 @@ jobs:
             thirdparty/raylib/
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
@@ -146,7 +145,7 @@ jobs:
     needs: [preflight, host-tests]
     steps:
       - name: Checkout required build inputs only
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
@@ -164,7 +163,7 @@ jobs:
           sparse-checkout-cone-mode: true
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -188,7 +187,7 @@ jobs:
           echo "NDK NativeActivity glue found."
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
@@ -211,7 +210,7 @@ jobs:
           echo "APK verification passed."
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fnaf-android-arm64-debug
           path: app/build/outputs/apk/debug/app-debug.apk
