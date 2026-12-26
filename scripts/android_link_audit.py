@@ -35,7 +35,7 @@ for item in sources + headers:
     if not (ROOT / item).is_file():
         raise SystemExit(f"FAIL: CMake references missing file: {item}")
 
-cpp_files = sorted(p.as_posix() for p in (ROOT / "src").glob("*.cpp"))
+cpp_files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src").glob("*.cpp"))
 listed_cpp = {x for x in sources if x.endswith(".cpp")}
 missing_cpp = sorted(set(cpp_files) - listed_cpp)
 extra_cpp = sorted(listed_cpp - set(cpp_files))
