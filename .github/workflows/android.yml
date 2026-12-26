@@ -131,7 +131,7 @@ jobs:
           sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libgl1-mesa-dev libasound2-dev
 
       - name: Configure desktop regression build
-        run: cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DPLATFORM=Desktop -DGRAPHICS=GRAPHICS_API_OPENGL_33
+        run: cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DPLATFORM=Desktop -DGRAPHICS=GRAPHICS_API_OPENGL_33 -DGLFW_BUILD_WAYLAND=OFF
 
       - name: Compile gameplay tests
         run: cmake --build build-host --target test_gameplay --parallel 2
