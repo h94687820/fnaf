@@ -126,6 +126,11 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --disable-pip-version-check "Pillow==11.3.0"
 
+      - name: Install desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libgl1-mesa-dev libasound2-dev
+
       - name: Configure desktop regression build
         run: cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DPLATFORM=Desktop -DGRAPHICS=GRAPHICS_API_OPENGL_33
 
@@ -176,6 +181,11 @@ jobs:
             "build-tools;${ANDROID_BUILD_TOOLS}" \
             "ndk;${ANDROID_NDK_VERSION}" \
             "cmake;${ANDROID_CMAKE_VERSION}"
+
+      - name: Verify Android NDK NativeActivity glue
+        run: |
+          test -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/sources/android/native_app_glue/android_native_app_glue.c"
+          echo "NDK NativeActivity glue found."
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
