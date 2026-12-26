@@ -71,7 +71,7 @@ jobs:
           required = [
               "src/main.cpp", "src/Game.cpp", "src/Office.cpp", "src/Cameras.cpp",
               "src/UI.cpp", "src/Audio.cpp", "src/BundleManager.cpp",
-              "scripts/pack_assets.py", "thirdparty/raylib/src/platforms/rcore_android.c"
+              "scripts/pack_assets.py", "thirdparty/raylib/platforms/rcore_android.c"
           ]
           missing = [p for p in required if not pathlib.Path(p).is_file()]
           if missing:
