@@ -20,7 +20,7 @@ static int RunApp(int argc, char* argv[]) {
     try {
         FNAF::LogDebug("=== Five Nights at Freddy's Starting ===");
 
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
         // Force the X11 (XWayland) backend: raylib's GLFW Wayland backend reports a wrong
         // window size on fractionally-scaled monitors, which breaks letterboxing and mouse mapping.
         // Must run BEFORE InitWindow(). Set FNAF_WAYLAND=1 to opt back into native Wayland.
