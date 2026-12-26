@@ -13,6 +13,12 @@ class Office {
 private:
     float m_cameraX = 0.0f;
     float m_targetCameraX = 0.0f;
+
+    // Android: one-finger horizontal drag pans the office; taps remain button actions.
+    Vector2 m_touchPanStart{};
+    Vector2 m_touchPanLast{};
+    bool m_touchPanTracking = false;
+    bool m_touchPanActive = false;
     const float m_maxPan = 320.0f; // Office total width = SCREEN_WIDTH + m_maxPan (1600px)
 
     // Door states & animation progress (0.0 = fully open, 1.0 = fully closed)
